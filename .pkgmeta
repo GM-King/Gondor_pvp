@@ -1,5 +1,6 @@
 package-as: Gondor_PvP
 enable-nolib-creation: no
+manual-changelog: CHANGELOG.txt
 ignore:
     - AGENTS.md
     - Development

@@ -1,0 +1,6 @@
+Gondor PvP v0.9.22
+
+- Set the gcfrpvp channel number per character in Settings. Leave it blank for Automatic. Kill Share and KoS announcements follow the channel when its number changes.
+- Kill Share now completes when the living helper and requester meet within 10 yards. With both addons updated, neither player needs to target the other or enable friendly nameplates.
+- The helper sees Fare fulfilled and the points earned. A repeat meeting within the ten-minute pair cooldown awards 0 points.
+- Right-click the minimap skull to hide it for the current fare. Completing the fare clears both map markers.

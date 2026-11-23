@@ -35,12 +35,13 @@ def read_pkgmeta(text):
             require(re.fullmatch(r"[\w./-]+", path), f"Unsupported ignore path: {path}")
             ignored.add(path)
             continue
-        match = re.fullmatch(r"(package-as|enable-nolib-creation|ignore): *(.*)", line)
+        match = re.fullmatch(r"(package-as|enable-nolib-creation|manual-changelog|ignore): *(.*)", line)
         require(match, f"Unsupported .pkgmeta entry: {line}")
         key, value = match.groups()
         require(key not in settings, f"Duplicate .pkgmeta key: {key}")
         settings[key] = value
-    require(settings == {"package-as": PACKAGE, "enable-nolib-creation": "no", "ignore": ""},
+    require(settings == {"package-as": PACKAGE, "enable-nolib-creation": "no",
+                         "manual-changelog": "CHANGELOG.txt", "ignore": ""},
             "Expected one Gondor_PvP package and a literal ignore list")
     return ignored
 
@@ -53,6 +54,14 @@ def validate(source, tag):
                 "An environment file is tracked in Git")
 
     ignored = read_pkgmeta(source.read(".pkgmeta").decode("utf-8"))
+    notes = source.read("CHANGELOG.txt").decode("utf-8").splitlines()
+    require(notes and re.fullmatch(r"Gondor PvP v\d+\.\d+\.\d+", notes[0]),
+            "Start CHANGELOG.txt with the stable release version")
+    notes_tag = notes[0].split()[-1]
+    require(tag is None or tag == notes_tag, "Changelog version differs from release tag")
+    tag = notes_tag
+    require(any(line.startswith("- ") and line[2:].strip() for line in notes[1:]),
+            "Include player-facing release notes in CHANGELOG.txt")
     packaged = {
         f"{PACKAGE}/{path}" for path in files
         if not any(part.startswith(".") for part in path.split("/"))
@@ -80,7 +89,7 @@ def validate(source, tag):
                 and not path.startswith(".") and ".." not in parts, f"Unexpected TOC module: {path}")
     expected = {
         f"{PACKAGE}/{path}" for path in modules | {
-            toc_path, "README.md", "Libs/Ace-LICENSE.txt", "Libs/THIRD_PARTY.md",
+            toc_path, "CHANGELOG.txt", "README.md", "Libs/Ace-LICENSE.txt", "Libs/THIRD_PARTY.md",
             *(f"Media/{name}" for name in MEDIA),
         }
     }
@@ -95,10 +104,10 @@ def validate(source, tag):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", default="HEAD", help="Git snapshot to validate")
-    parser.add_argument("--tag", default="v0.0.0-ci", help="Version substituted by CurseForge")
+    parser.add_argument("--tag", help="Version substituted by CurseForge")
     args = parser.parse_args()
-    if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", args.tag):
-        parser.error("expected a version tag such as v0.9.22-beta")
+    if args.tag and not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", args.tag):
+        parser.error("expected a version tag such as v0.9.22")
     try:
         with TemporaryFile() as archive:
             subprocess.run(["git", "archive", "--format=zip", args.revision], stdout=archive, check=True)

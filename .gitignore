@@ -17,6 +17,7 @@
 !/Gondor_PvP.toc
 !/card_levels.csv
 !/README.md
+!/CHANGELOG.txt
 !/Libs/
 /Libs/*
 !/Libs/*.lua
