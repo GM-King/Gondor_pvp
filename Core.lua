@@ -1,7 +1,13 @@
 local _, GP = ...
 GP.name = "Gondor PvP"
 GP.guildName = "Gondor Calls For Raid"
-GP.defaults = { alerts = true, offers = true, channel = "gcfrpvp", expiry = 60, reducedMotion = false }
+GP.defaults = { alerts = true, offers = true, channel = "gcfrpvp", gcfrpvpNumber = 0, expiry = 60, reducedMotion = false }
+
+function GP.ValidChannelNumber(value)
+    return type(value)=="number" and value>=0 and value<=(MAX_WOW_CHAT_CHANNELS
+        or (Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatChannels) or 20)
+        and value==math.floor(value)
+end
 
 function GP.DisplayName(name)
     if issecretvalue and issecretvalue(name) then return "Unknown" end
@@ -122,6 +128,9 @@ function GP.Initialize()
     if type(channel)=="string" then channel=channel:match("^%s*(.-)%s*$"); db.settings.channel=channel end
     if type(channel) ~= "string" or channel=="" or #channel>30 or channel:find("[^%w ]") then
         db.settings.channel=GP.defaults.channel
+    end
+    if not GP.ValidChannelNumber(db.settings.gcfrpvpNumber) then
+        db.settings.gcfrpvpNumber=GP.defaults.gcfrpvpNumber
     end
     if db.offerExpiryDefaultsVersion==nil then
         if tonumber(db.settings.expiry)==15 then db.settings.expiry=60 end

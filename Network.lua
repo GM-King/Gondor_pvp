@@ -150,18 +150,57 @@ local function rosterMember(sender)
     end
     return found == 1 and canonicalName(resolved) or nil
 end
-function N.JoinChannel()
-    local name=GP.db.settings.channel
+local function channelNumber(name)
+    local id=safe2(GetChannelName,name)
+    if clean(id) and type(id)=="number" and id>0 then return id end
+end
+function N.ChannelNumberStatus()
+    local actual=channelNumber("gcfrpvp")
+    local preferred=GP.db.settings.gcfrpvpNumber
+    if not actual then return "gcfrpvp is waiting to join." end
+    if preferred and preferred>0 and preferred~=actual then
+        return "gcfrpvp is on /"..actual..". /"..preferred.." is unavailable."
+    end
+    return "gcfrpvp is on /"..actual.."."
+end
+local function applyChannelNumber()
+    local preferred=GP.db.settings.gcfrpvpNumber
+    local lockdown=safe2(InCombatLockdown)
+    if not preferred or preferred==0 or not clean(lockdown) or lockdown then return end
+    local current=channelNumber("gcfrpvp")
+    if not current or current==preferred then N.channelSwapAttempt=nil; return end
+    local occupied, name=safe2(GetChannelName,preferred)
+    if not clean(occupied) or occupied~=preferred or not clean(name) then
+        N.channelSwapAttempt=nil
+        return
+    end
+    local attempt=current..":"..preferred..":"..tostring(name)
+    if N.channelSwapAttempt==attempt then return end
+    N.channelSwapAttempt=attempt
+    local swap=C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex or SwapChatChannelByLocalID
+    safe2(swap,current,preferred)
+end
+function N.JoinChannel(name)
+    name=name or GP.db.settings.channel
     local upper=name:upper()
-    if upper~="GUILD" and upper~="PARTY" and upper~="RAID" and type(JoinPermanentChannel)=="function" then
+    if upper~="GUILD" and upper~="PARTY" and upper~="RAID" and not channelNumber(name)
+        and type(JoinPermanentChannel)=="function" then
         pcall(JoinPermanentChannel,name)
     end
+end
+function N.ConfigureChannelNumber()
+    N.channelSwapAttempt=nil
+    N.JoinChannel()
+    if (GP.db.settings.gcfrpvpNumber or 0)>0 and GP.db.settings.channel:lower()~="gcfrpvp" then
+        N.JoinChannel("gcfrpvp")
+    end
+    N.channelUpdateDelay=0.25
 end
 local function chat(text, setting)
     setting=setting or GP.db.settings.channel
     local kind,target=setting:upper(),nil
     if kind~="GUILD" and kind~="PARTY" and kind~="RAID" then
-        kind="CHANNEL"; target=safe2(GetChannelName,setting)
+        kind="CHANNEL"; target=channelNumber(setting)
         if not clean(target) or type(target)~="number" or target<=0 then return false,"Channel unavailable: "..setting,true end
     end
     local fn=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
@@ -223,6 +262,7 @@ function N.PrintStatus()
     local id=safe2(GetChannelName,channel)
     local ready=upper=="GUILD" or upper=="PARTY" or upper=="RAID" or (clean(id) and type(id)=="number" and id>0)
     GP.Print("Alerts: "..tostring(GP.db.settings.alerts)..". Eligible guild: "..tostring(GP.IsEligibleGuild())..". Channel: "..channel.." ("..(ready and "ready" or "unavailable")..").")
+    GP.Print(N.ChannelNumberStatus())
     GP.Print("Manual cooldown: "..math.max(0,math.ceil((GP.db.manualReadyAt or 0)-now())).." sec. Last death: "..(N.lastDeathClassification or "none")..". "..N.StatusText())
 end
 local function zone(map)
@@ -274,7 +314,14 @@ local function rosterGUID(name)
         end
     end
 end
-local function visible(name,meeting)
+local function differentPhase(unit)
+    local inPhase=safe2(UnitInPhase,unit)
+    if clean(inPhase) and inPhase==false then return true end
+    local reason=safe2(UnitPhaseReason,unit)
+    if clean(reason) and type(reason)=="number" then return true end
+    return false
+end
+local function visible(name,meeting,phaseCheck)
     local function matches(unit)
         if not UnitExists or not UnitName then return false end
         local existsOK,exists=pcall(UnitExists,unit)
@@ -285,10 +332,11 @@ local function visible(name,meeting)
             and (not GP.RegionalNames() or not n:find("[ %-]")) then n=n.."-"..realm end
         if meeting and (not clean(n) or type(n)~="string" or not fullKey(n) or not same(n,name)) then return false end
         if not same(n, name) then return false end
-        if meeting and (not UnitIsVisible or not UnitIsDeadOrGhost or not UnitInPhase) then return false end
+        if meeting and not phaseCheck and (not UnitIsVisible or not UnitIsDeadOrGhost
+            or (not UnitInPhase and not UnitPhaseReason)) then return false end
         if meeting and UnitIsPlayer then
             local player=safe2(UnitIsPlayer,unit)
-            if not clean(player) or player~=true then return false end
+            if not clean(player) or player==false or (not phaseCheck and player~=true) then return false end
         end
         local expected=rosterGUID(name)
         local ok, actual = false, nil
@@ -302,8 +350,10 @@ local function visible(name,meeting)
             local resolved=rosterMember(n)
             if not resolved or not same(resolved,name) then return false end
         end
+        if phaseCheck then return differentPhase(unit) end
         if UnitIsVisible then local ok,v=pcall(UnitIsVisible,unit); if not ok or not clean(v) or not v then return false end end
         if UnitInPhase then local ok,v=pcall(UnitInPhase,unit); if not ok or not clean(v) or not v then return false end end
+        if UnitPhaseReason and differentPhase(unit) then return false end
         if UnitIsDeadOrGhost then local ok,v=pcall(UnitIsDeadOrGhost,unit); if not ok or not clean(v) or v then return false end end
         return true
     end
@@ -319,9 +369,9 @@ local function visible(name,meeting)
     end
     for i = 1, 40 do
         if matches("nameplate" .. i) then return "nameplate" .. i end
-        if not meeting and matches("raid" .. i) then return "raid" .. i end
+        if (not meeting or phaseCheck) and matches("raid" .. i) then return "raid" .. i end
     end
-    if not meeting then for i = 1, 4 do if matches("party" .. i) then return "party" .. i end end end
+    if not meeting or phaseCheck then for i = 1, 4 do if matches("party" .. i) then return "party" .. i end end end
     return false
 end
 local function distance(map1,x1,y1,map2,x2,y2)
@@ -394,14 +444,33 @@ local function showResult(receiptID,role,helper,amount)
     if not GP.db.fareResults[resultID] then
         GP.db.fareResults[resultID]={helper=helper,amount=amount,time=now()}
     end
-    if GP.UI.RefreshTracker then GP.UI.RefreshTracker() end
+    if GP.UI.RefreshTracker then GP.UI.RefreshTracker(resultID) end
 end
 local function sendAcceptance(id,helper)
-    if helper.sighting then send("J",{id,helper.revision or ""},helper.name) end
+    if helper.sighting then
+        local fields={id,helper.revision or ""}
+        if helper.arrival then fields[3]="arrival" end
+        send("J",fields,helper.name)
+    end
 end
 local function sendSettlement(entry)
     entry.nextAt=now()+6
     return send("V",{entry.id,entry.quote,entry.revision or "",entry.token},entry.peer)
+end
+local function canMeet(fare,peer)
+    if not alive() then return false end
+    if not fare.arrival then return visible(peer,true) end
+    local pos=fare.arrivalPosition
+    if not pos or not pos.alive or math.abs(now()-pos.at)>8 then return false end
+    local map,x,y=GP.Map.Position()
+    local yards=map and distance(map,x,y,pos[1],pos[2],pos[3])
+    return yards and yards<=10 and not visible(peer,true,true)
+end
+local function updateArrivalPosition(fare,map,x,y,isAlive,value)
+    local stamp=number(value,1,4102444800)
+    if not stamp or math.abs(now()-stamp)>8 then return end
+    local last=fare.arrivalPosition
+    if not last or stamp>=last.at then fare.arrivalPosition={map,x,y,at=stamp,alive=isAlive} end
 end
 local function requestSighting(fare)
     N.sightings=N.sightings or {}
@@ -409,7 +478,7 @@ local function requestSighting(fare)
     for token,seen in pairs(N.sightings) do
         if seen.fare~=fare or stamp-seen.time>8 then N.sightings[token]=nil end
     end
-    if not alive() or not visible(fare.requester,true) then return end
+    if not canMeet(fare,fare.requester) then return end
     N.sightingSequence=(N.sightingSequence or 0)+1
     local token=stamp.."-"..N.sightingSequence
     if send("M",{fare.id,fare.revision or "",token},fare.requester) then
@@ -458,10 +527,7 @@ function N.Initialize()
     N.sightings={}
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, prefix) end
     if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end
-    local channel=GP.db.settings.channel
-    if type(channel)=="string" and channel~="" and channel:upper()~="GUILD" and channel:upper()~="PARTY" and channel:upper()~="RAID" and JoinPermanentChannel then
-        pcall(JoinPermanentChannel,channel)
-    end
+    N.ConfigureChannelNumber()
     local dead = safe2(UnitIsDeadOrGhost,"player")
     N.wasDead = clean(dead) and dead or false
     N.active=nil; N.request=nil
@@ -496,13 +562,14 @@ function N.Initialize()
     if type(fare)=="table" and validId(fare.id) and type(fare.requester)=="string" and fare.requester~=""
         and validPosition(fare.map,fare.x,fare.y) and validAmount(fare.amount) then
         N.active = GP.db.activeFare; N.active.positionAt=nil; N.active.confirmedAt = nil; N.active.acceptedAt = nil
+        N.active.arrivalPosition=nil
         if type(N.active.revision)~="number" or N.active.revision<1 or N.active.revision>1000000000
             or N.active.revision~=math.floor(N.active.revision) then N.active.revision=nil end
         if type(N.active.started)~="number" or N.active.started~=N.active.started or N.active.started<0 or N.active.started>4102444800 then N.active.started=now() end
         if not validPosition(N.active.originMap,N.active.originX,N.active.originY) then
             N.active.originMap=nil; N.active.originX=nil; N.active.originY=nil
         end
-        if N.active.map and N.active.x and N.active.y then GP.Map.Set(N.active.map,N.active.x,N.active.y) end
+        GP.Map.Set(N.active.map,N.active.x,N.active.y,N.active)
     elseif fare~=nil then
         GP.db.activeFare=nil; GP.Print("A saved fare could not be restored.")
     end
@@ -530,6 +597,7 @@ function N.Initialize()
             if type(peer)~="string" or type(helper)~="table" or type(helper.name)~="string" or helper.name=="" or not validAmount(helper.amount) then
                 request.helpers[peer]=nil
             else
+                helper.arrivalPosition=nil
                 if type(helper.completedAt)~="number" or helper.completedAt~=helper.completedAt or helper.completedAt<0 or helper.completedAt>4102444800 then helper.completedAt=nil end
                 if type(helper.lastD)~="number" or helper.lastD~=helper.lastD or helper.lastD<0 or helper.lastD>4102444800 then helper.lastD=nil end
                 if helper.revision~=nil then
@@ -606,6 +674,7 @@ function N.Request(manual, death, scope)
     local recipients={}
     local zoneMap,zoneName=N.Zone(map)
     payload[#payload+1]=scope; payload[#payload+1]=tostring(zoneMap or 0); payload[#payload+1]="sighting"
+    payload[#payload+1]="arrival"
     local offersSent=false
     if scope=='WORLD' then offersSent=send('R',payload)
     else
@@ -674,14 +743,16 @@ function N.Accept(id)
     local fields={offer.id,tostring(map),string.format("%.7f",x),string.format("%.7f",y),tostring(quote)}
     revisionFields(fields,offer.revision)
     if offer.sighting then fields[6]=offer.revision or ""; fields[7]="sighting" end
+    if offer.arrival then fields[8]="arrival" end
     if not send("A",fields,offer.sender) then
         GP.Print("Could not reach the requester. Please try again."); return false
     end
     N.active={id=offer.id, requester=offer.sender, map=offer.map, x=offer.x, y=offer.y, amount=quote,
-        originMap=map,originX=x,originY=y,revision=offer.revision,started=now(),sighting=offer.sighting}
+        originMap=map,originX=x,originY=y,revision=offer.revision,started=now(),
+        sighting=offer.sighting,arrival=offer.arrival}
     GP.db.activeFare=N.active
     chat("[Gondor PvP] " .. GP.DisplayName(selfName()) .. " is responding to " .. GP.DisplayName(offer.sender) .. ".")
-    GP.Map.Set(offer.map,offer.x,offer.y)
+    GP.Map.Set(offer.map,offer.x,offer.y,N.active)
     N.offers[id]=nil
     GP.Print("Fare accepted. Meet " .. GP.DisplayName(offer.sender) .. " after resurrection.")
     return true
@@ -871,7 +942,9 @@ local function onMessage(message,sender,distribution)
             if (not revision or not seen.revision) and (message==seen.message or stamp<seen.stamp) then return end
         end
         N.seenRequests[token]={revision=revision,stamp=stamp,message=message,at=now()}
-        N.offers[token]={id=id,sender=sender,map=map,x=x,y=y,race=p[6],class=p[7],quote=quote,expires=expiry,revision=revision,scope=scope,zoneMap=zoneMap,sighting=p[12]=="sighting"}
+        N.offers[token]={id=id,sender=sender,map=map,x=x,y=y,race=p[6],class=p[7],quote=quote,expires=expiry,
+            revision=revision,scope=scope,zoneMap=zoneMap,sighting=p[12]=="sighting",
+            arrival=p[12]=="sighting" and p[13]=="arrival"}
         if alreadyActive then N.offers[token].deferred=true; return end
         if GP.UI.ShowOffer then GP.UI.ShowOffer(token,N.offers[token],zone(map)) end
     elseif kind == "A" and distribution == "WHISPER" and N.request and N.request.id==id then
@@ -896,14 +969,16 @@ local function onMessage(message,sender,distribution)
             if not snapshot or now()-(snapshot.created or 0)>65 then return end
             local quote=GP.Map.Quote(map,x,y,snapshot.map,snapshot.x,snapshot.y)
             if not quote or (proposed ~= quote and proposed ~= 0) then return end
-            N.request.helpers[key(sender)]={name=sender,amount=proposed,revision=revision,sighting=p[8]=="sighting"}
+            N.request.helpers[key(sender)]={name=sender,amount=proposed,revision=revision,
+                sighting=p[8]=="sighting",arrival=p[8]=="sighting" and p[9]=="arrival"}
             GP.Print(GP.DisplayName(sender) .. " accepted your Kill Share.")
         end
         sendAcceptance(id,N.request.helpers[key(sender)])
     elseif kind=="J" and distribution=="WHISPER" then
         local fare=N.active
         local revision,valid=parseRevision(p[3])
-        if valid and fare and id==fare.id and same(sender,fare.requester) and revision==fare.revision then
+        if valid and fare and id==fare.id and same(sender,fare.requester) and revision==fare.revision
+            and (not fare.arrival or p[4]=="arrival") then
             fare.sighting=true
             fare.acceptedAt=now()
         end
@@ -913,7 +988,7 @@ local function onMessage(message,sender,distribution)
         local token=p[4]
         if not valid or not helper or revision~=helper.revision or not helper.sighting or not validId(token) then return end
         local seenAt=tonumber(token:match("^%d+"))
-        if not seenAt or math.abs(now()-seenAt)>8 or not alive() or not visible(sender,true) then return end
+        if not seenAt or math.abs(now()-seenAt)>8 or not canMeet(helper,sender) then return end
         local receiptID=fareKey(sender,id,revision)
         local settlement=GP.db.fareSettlements[receiptID] or {id=id,peer=sender,revision=revision,quote=helper.amount,expires=now()+86400}
         settlement.token=token
@@ -932,7 +1007,7 @@ local function onMessage(message,sender,distribution)
         local fare,sighting=N.active,N.sightings and N.sightings[p[5]]
         if not fare or fare.id~=id or revision~=fare.revision or not same(sender,fare.requester)
             or fare.amount~=quote or not sighting or sighting.fare~=fare
-            or now()-sighting.time>8 or N.InInstance() or now()>=N.Deadline(id) or not alive() or not visible(sender,true) then return end
+            or now()-sighting.time>8 or N.InInstance() or now()>=N.Deadline(id) or not canMeet(fare,sender) then return end
         if receipt(receiptID,sender,quote) then
             record=GP.db.receipts[receiptID]
             record.sightingQuote=quote
@@ -964,9 +1039,10 @@ local function onMessage(message,sender,distribution)
         if not map or not revisionValid or (role and role~="" and role~="H" and role~="R") then return end
         if role~="H" and N.active and N.active.id==id and same(sender,N.active.requester) then
             if revision~=N.active.revision then return end
+            if N.active.arrival then updateArrivalPosition(N.active,map,x,y,isAlive,p[9]) end
             if not N.active.sighting then N.active.acceptedAt=now() end
             N.active.positionAt=now()
-            N.active.map,N.active.x,N.active.y=map,x,y; GP.Map.Set(map,x,y)
+            N.active.map,N.active.x,N.active.y=map,x,y; GP.Map.Set(map,x,y,N.active)
             if N.active.sighting then return end
             if isAlive and alive() and within(map,x,y,sender) and visible(sender) then
                 if send("C",revisionFields({id},revision),sender) then N.active.confirmedAt=now() end
@@ -981,6 +1057,7 @@ local function onMessage(message,sender,distribution)
         elseif role~="R" and N.request and N.request.id==id and N.request.helpers[key(sender)] then
             local helper=N.request.helpers[key(sender)]
             if revision~=helper.revision then return end
+            if helper.arrival then updateArrivalPosition(helper,map,x,y,isAlive,p[9]) end
             helper.position={map,x,y,at=now(),alive=isAlive}
         end
     elseif kind == "C" and distribution == "WHISPER" and N.request and N.request.id==id then
@@ -1116,8 +1193,10 @@ function N.OnEvent(event,...)
             else onMessage(msg,sender,distribution) end
         end
     elseif event=="CHANNEL_UI_UPDATE" or event=="CHAT_MSG_CHANNEL_NOTICE" then
+        N.channelUpdateDelay=0.25
         if N.pendingAnnouncement then attemptAnnouncement(N.pendingAnnouncement) end
-    elseif event=="PLAYER_ENTERING_WORLD" then N.JoinChannel()
+    elseif event=="PLAYER_ENTERING_WORLD" then N.ConfigureChannelNumber()
+    elseif event=="PLAYER_REGEN_ENABLED" then N.channelUpdateDelay=0.25
     elseif event=="GUILD_ROSTER_UPDATE" then
         local buffered=N.buffered; N.buffered={}
         for _,entry in ipairs(buffered) do
@@ -1162,6 +1241,14 @@ function N.OnEvent(event,...)
     elseif event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" then N.wasDead=false end
 end
 function N.Update(elapsed)
+    if N.channelUpdateDelay then
+        N.channelUpdateDelay=N.channelUpdateDelay-elapsed
+        if N.channelUpdateDelay<=0 then
+            N.channelUpdateDelay=nil
+            applyChannelNumber()
+            if GP.UI.RefreshChannelNumber then GP.UI.RefreshChannelNumber() end
+        end
+    end
     local blocked=N.CheckInstance()
     if not blocked and N.pendingAnnouncement then
         N.announcementElapsed=(N.announcementElapsed or 0)+elapsed
@@ -1204,6 +1291,7 @@ function N.Update(elapsed)
             string.format("%.7f",N.active.originY),tostring(N.active.amount)}
         revisionFields(fields,N.active.revision)
         if N.active.sighting then fields[6]=N.active.revision or ""; fields[7]="sighting" end
+        if N.active.arrival then fields[8]="arrival" end
         send("A",fields,N.active.requester)
         if not N.active.waitHint and now()-(N.active.started or now())>=15 then
             N.active.waitHint=true; GP.Print("Waiting for the requester to confirm your fare. You can cancel with /gpvp cancel.")
@@ -1226,14 +1314,18 @@ function N.Update(elapsed)
     if not map then return end
     if aliveFlag=="1" then N.lastAlive={map=tonumber(map),x=tonumber(x),y=tonumber(y),at=now()} end
     if N.active then
-        send("P",{N.active.id,map,x,y,aliveFlag,N.active.revision and tostring(N.active.revision) or "","H"},N.active.requester)
+        local fields={N.active.id,map,x,y,aliveFlag,N.active.revision and tostring(N.active.revision) or "","H"}
+        if N.active.arrival then fields[8]=tostring(now()) end
+        send("P",fields,N.active.requester)
     end
     if N.request then
         if aliveFlag=="0" then
             map=tostring(N.request.map); x=string.format("%.7f",N.request.x); y=string.format("%.7f",N.request.y)
         end
         for peer,helper in pairs(N.request.helpers) do
-            send("P",{N.request.id,map,x,y,aliveFlag,helper.revision and tostring(helper.revision) or "","R"},helper.name)
+            local fields={N.request.id,map,x,y,aliveFlag,helper.revision and tostring(helper.revision) or "","R"}
+            if helper.arrival then fields[8]=tostring(now()) end
+            send("P",fields,helper.name)
         end
     end
 end

@@ -1,0 +1,10 @@
+package-as: Gondor_PvP
+enable-nolib-creation: no
+ignore:
+    - AGENTS.md
+    - Development
+    - docs
+    - tests
+    - reference_images
+    - difficult_references
+    - card_levels.csv

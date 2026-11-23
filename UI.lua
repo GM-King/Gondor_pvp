@@ -435,7 +435,7 @@ function UI.ToggleSettings()
     local s=CreateFrame("Frame", "GondorPvPSettings", UIParent, "BackdropTemplate")
     if UISpecialFrames then table.insert(UISpecialFrames,"GondorPvPSettings") end
     s:SetScript("OnShow",UI.RefreshPlacement); s:SetScript("OnHide",UI.RefreshPlacement)
-    UI.settings=s; s:SetSize(420,390); s:SetPoint("CENTER"); s:SetFrameStrata("DIALOG")
+    UI.settings=s; s:SetSize(420,448); s:SetPoint("CENTER"); s:SetFrameStrata("DIALOG")
     s:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=2})
     s:SetBackdropColor(0.08,0.035,0.03,1); s:SetBackdropBorderColor(0.65,0.42,0.18,1)
     label(s,20,10,14,400,30):SetText("GONDOR PvP SETTINGS")
@@ -445,17 +445,31 @@ function UI.ToggleSettings()
     local channelLabel=label(s,12,25,174,370,22); channelLabel:SetJustifyH("LEFT"); channelLabel:SetText("Announcement channel (name, GUILD, PARTY, or RAID)")
     local channel=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
     channel:SetSize(350,25); channel:SetPoint("TOPLEFT",35,-200); channel:SetAutoFocus(false); channel:SetMaxLetters(30); channel:SetText(GP.db.settings.channel or "gcfrpvp")
-    local expiryLabel=label(s,12,25,239,370,22); expiryLabel:SetJustifyH("LEFT"); expiryLabel:SetText("Offer expiry in seconds (5–60)")
+    local numberLabel=label(s,12,25,235,370,22); numberLabel:SetJustifyH("LEFT"); numberLabel:SetText("gcfrpvp channel number (blank for Automatic)")
+    local channelNumber=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
+    channelNumber:SetSize(70,25); channelNumber:SetPoint("TOPLEFT",35,-260)
+    channelNumber:SetAutoFocus(false); channelNumber:SetMaxLetters(2); channelNumber:SetNumeric(true)
+    local preferred=GP.db.settings.gcfrpvpNumber
+    channelNumber:SetText(preferred and preferred>0 and tostring(preferred) or "")
+    local channelStatus=label(s,12,120,260,265,25); channelStatus:SetJustifyH("LEFT")
+    function UI.RefreshChannelNumber() channelStatus:SetText(GP.Network.ChannelNumberStatus()) end
+    UI.RefreshChannelNumber()
+    local expiryLabel=label(s,12,25,302,370,22); expiryLabel:SetJustifyH("LEFT"); expiryLabel:SetText("Offer expiry in seconds (5–60)")
     local expiry=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
-    expiry:SetSize(100,25); expiry:SetPoint("TOPLEFT",35,-265); expiry:SetAutoFocus(false); expiry:SetMaxLetters(2); expiry:SetNumeric(true); expiry:SetText(tostring(GP.db.settings.expiry or GP.defaults.expiry))
+    expiry:SetSize(100,25); expiry:SetPoint("TOPLEFT",35,-328); expiry:SetAutoFocus(false); expiry:SetMaxLetters(2); expiry:SetNumeric(true); expiry:SetText(tostring(GP.db.settings.expiry or GP.defaults.expiry))
     button(s,"Save",110,55,24,function()
         local name=channel:GetText():gsub("^%s+",""):gsub("%s+$",""):gsub("^/","")
         if name=="" or name:find("[^%w ]") then GP.Print("Enter a valid channel name."); return end
         local seconds=tonumber(expiry:GetText())
         if not seconds or seconds<5 or seconds>60 then GP.Print("Offer expiry must be from 5 to 60 seconds."); return end
+        local value=channelNumber:GetText()
+        local preferred=value=="" and 0 or tonumber(value)
+        if not GP.ValidChannelNumber(preferred) then GP.Print("Enter a valid channel number or leave it blank for Automatic."); return end
         GP.db.settings.channel=name; GP.db.settings.expiry=math.floor(seconds)
-        GP.Network.JoinChannel()
-        channel:ClearFocus(); expiry:ClearFocus(); s:Hide()
+        GP.db.settings.gcfrpvpNumber=preferred
+        if preferred==0 then channelNumber:SetText("") end
+        GP.Network.ConfigureChannelNumber()
+        channel:ClearFocus(); channelNumber:ClearFocus(); expiry:ClearFocus(); s:Hide()
     end)
     button(s,"Close",110,250,24,function() s:Hide() end)
     window(s); s:Show(); UI.RefreshPlacement()
@@ -1268,8 +1282,9 @@ function UI.RefreshOfferDistance()
     if GP.Map and GP.Map.Position then map,x,y=GP.Map.Position() end
     f.detail:SetText(string.format('%s — %s %s\n%s (%.1f, %.1f)\n%s\nPotential reward: %s PvP Points',GP.DisplayName(offer.sender),offer.race or 'Unknown',offer.class or 'Unknown',f.zone or 'Unknown',offer.x*100,offer.y*100,UI.DistanceText(map,x,y,offer.map,offer.x,offer.y),offer.quote and tostring(offer.quote) or 'unavailable'))
 end
-function UI.RefreshTracker()
+function UI.RefreshTracker(resultID)
     if not GP.db or not GP.Map or not GP.Network then return end
+    if resultID then UI.trackerResultToShow=resultID end
     if UI.InCombat() then
         if UI.tracker then
             if UI.tracker.dragging then UI.tracker:StopMovingOrSizing(); UI.tracker.dragging=false end
@@ -1335,7 +1350,14 @@ function UI.RefreshTracker()
         end
         f:EnableMouseWheel(true); f:SetScript('OnMouseWheel',function(_,delta) f.offset=(f.offset or 0)-delta; UI.RefreshTracker() end)
     end
-    local f=UI.tracker; f:SetHeight(24+math.min(5,#entries)*48); f.offset=math.max(0,math.min(f.offset or 0,math.max(0,#entries-5)))
+    local f=UI.tracker
+    if UI.trackerResultToShow then
+        for i,e in ipairs(entries) do
+            if e.resultID==UI.trackerResultToShow then f.offset=math.max(0,i-5); break end
+        end
+        UI.trackerResultToShow=nil
+    end
+    f:SetHeight(24+math.min(5,#entries)*48); f.offset=math.max(0,math.min(f.offset or 0,math.max(0,#entries-5)))
     for i,row in ipairs(f.rows) do
         local e=entries[i+f.offset]; row.entry=e; row:SetShown(e~=nil)
         if e then

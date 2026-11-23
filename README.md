@@ -6,17 +6,15 @@ A PvP card binder and guild help system for **Gondor Calls for Raid** on WoW For
 
 ## Download
 
-**[Download Gondor PvP 0.9.18 beta (78.1 MiB ZIP)](https://github.com/GM-King/Gondor_pvp/releases/download/v0.9.18-beta/Gondor_PvP.zip)**
+Download the WoW Forever build from [Gondor PvP on CurseForge](https://www.curseforge.com/wow/addons/gondor-pvp).
 
-Visit the [Gondor PvP website](https://gm-king.github.io/Gondor_pvp/) for installation instructions and an overview.
-
-The player ZIP includes the card catalog and all textures. The public source contains gameplay code and website files. Card identities, artwork and review materials are retained locally and excluded from Git history. To run a source checkout, install the matching player ZIP first and overlay the source files.
+The player ZIP and source checkout include the card catalog and finished game media. Original artwork and review materials are kept with the local development files.
 
 ## Getting started
 
 1. Install the `Gondor_PvP` folder in the Forever `Interface/AddOns` directory and enable it at character selection.
 2. Type `/gpvp` to open the card binder. Right-click the female orc minimap button for Menu, Personal KoS and Guild KoS. Left-click it for Muster Rohirrim (Zone) or Light Beacons (World). Settings remain available in the binder.
-3. Open Settings and opt in to **PvP death alerts** and/or **incoming Kill Share offers**. Both are off by default. The default announcement channel is `gcfrpvp`; the addon joins it when sending. Choose a different custom channel, `GUILD`, `PARTY`, or `RAID` in settings.
+3. Open Settings to manage **PvP death alerts** and **incoming Kill Share offers**. The default announcement channel is `gcfrpvp`. Set its chat number or leave the field blank for Automatic. WoW can swap it with another joined channel, and Settings shows the actual number. For Kill Share announcements you can also choose a different custom channel, `GUILD`, `PARTY`, or `RAID`.
 4. Configure incoming offer expiry from 5 to 60 seconds; the default is 60.
 
 ## Cards
@@ -35,13 +33,15 @@ Cancellation notices are retried for up to 24 hours, including after a reload, u
 
 When another death updates an active request, existing helpers keep their original quoted rewards. If the newer alert has not expired when a helper finishes or cancels the earlier fare, it appears as a new offer; the ten-minute pair limit still applies. Guildmates should use the same current release for reliable handling of these repeated alerts.
 
-To complete a fare, both players must be alive and each addon must see the other character in the same phase. Enable friendly nameplates or target each other if the game has not exposed the other character. Map coordinates provide route guidance and determine the quote at acceptance. Both players should run the current addon for sighting-based arrival detection. Requests and fares expire 30 minutes after the original request. Later alerts cannot extend that deadline. They survive UI reloads but are cancelled when either participant logs out. One helper leaving does not cancel other helpers.
+With two updated clients, Kill Share completes when both players are alive, the addons confirm fresh positions within 10 yards, and neither client detects a phase mismatch. Older clients use the earlier arrival rules and may need friendly nameplates or mutual targeting. The helper's tracker shows the points earned and its pins disappear at completion. Right-click the minimap skull to hide it for the current fare. The world-map pin stays available until the fare ends.
+
+Requests and fares expire 30 minutes after the original request. Later alerts cannot extend that deadline. They survive UI reloads but are cancelled when either participant logs out. One helper leaving does not cancel other helpers.
 
 ## PvP Points
 
 Points are a non-spendable tally earned only for fulfilled Kill Shares. The offer quotes the reward at acceptance from straight-line travel distance: 10–20 points in the same zone, 21–49 in a different zone on the same continent, and 50 on a different continent. A helper earns points from the same requester at most once every ten minutes. A repeat fare can still be fulfilled for zero points.
 
-Points and card presentation records are saved per character. Guild receipt backups provide recovery when an updated guildmate has a copy. The addon rejects duplicate completions and checks guild membership and mutual sightings, but a player who controls their local addon files can alter local data. No addon-only mechanism can make those files tamper-proof.
+Points and card presentation records are saved per character. Guild receipt backups provide recovery when an updated guildmate has a copy. The addon checks guild membership, requires confirmation from both clients, and rejects duplicate completions. Local addon files are editable by the player.
 
 
 ## Updates, reinstalls and a second computer
@@ -68,6 +68,8 @@ For an independent backup, exit WoW completely and copy WTF/Account/<account>/<r
 Version 0.9.5 enables death/fare alerts and incoming Kill Share offer popups by default for new character settings. Existing saved on/off choices are preserved.
 
 ## Development and verification
+
+The native CurseForge packager uses the repository's root `.pkgmeta` and the pushed tag for the package version. For project 1819763, configure GitHub as the package source and enable packaging for tagged commits only. Use the push webhook described in the [CurseForge packaging guide](https://support.curseforge.com/support/solutions/articles/9000197281-automatic-packaging) and store the token in the webhook configuration. Create and push a version tag only after the local build passes guild testing.
 
 The source project retains the original card images, build scripts, offline tests and review sheets under `reference_images`, `Development` and `tests`. Run `Development/build_cards.ps1` to regenerate the card atlases and review sheets, then `Development/verify_atlases.ps1` to compare every atlas cell with its full-size review image. Run `python -B -m unittest discover -s tests -v` from the addon directory to run the Lua 5.1 tests; the supplied tests use the adjacent PetMaxxing test runtime. Run `Development/build_release.ps1` to create a distribution ZIP excluding source images, previews and tests.
 

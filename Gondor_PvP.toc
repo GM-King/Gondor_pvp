@@ -2,7 +2,13 @@
 ## Title: Gondor PvP
 ## Notes: Guild PvP collection and assistance
 ## Author: Gondor Calls for Raid
-## Version: 0.9.21-beta
+#@do-not-package@
+## Version: 0.9.22-local
+#@end-do-not-package@
+#@non-debug@
+# ## Version: @project-version@
+#@end-non-debug@
+## X-Curse-Project-ID: 1819763
 ## SavedVariables: GondorPvPBackups, GondorPvPKoS, GondorPvPPersonalKoS, GondorPvPKoSRecovery
 ## SavedVariablesPerCharacter: GondorPvPCharacter
 

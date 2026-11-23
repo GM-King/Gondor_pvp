@@ -61,19 +61,32 @@ function M.Clear()
     if M.miniIcon then M.miniIcon:Hide() end
 end
 
-local function icon()
-    local f = CreateFrame("Frame", nil, UIParent)
+local function icon(kind)
+    local f = CreateFrame(kind, nil, UIParent)
     f:SetSize(22,22)
     local t = f:CreateTexture(nil, "ARTWORK"); t:SetAllPoints()
     t:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
     return f
 end
 
-function M.Set(map, x, y)
+function M.Set(map, x, y, fare)
     M.Clear()
     if not M.pins or not map or not x or not y then return end
-    M.worldIcon = M.worldIcon or icon(); M.miniIcon = M.miniIcon or icon()
-    M.worldIcon:Show(); M.miniIcon:Show()
+    M.worldIcon = M.worldIcon or icon("Frame")
+    M.worldIcon:Show()
     M.pins:AddWorldMapIconMap(GP, M.worldIcon, map, x, y, HBD_PINS_WORLDMAP_SHOW_WORLD)
+    if fare and fare.hideMinimapSkull then return end
+    if not M.miniIcon then
+        M.miniIcon = icon("Button")
+        M.miniIcon:RegisterForClicks("RightButtonUp")
+        M.miniIcon:SetScript("OnClick", function(self)
+            local active = GP.Network and GP.Network.active
+            if not active then return end
+            active.hideMinimapSkull = true
+            M.pins:RemoveAllMinimapIcons(GP)
+            self:Hide()
+        end)
+    end
+    M.miniIcon:Show()
     M.pins:AddMinimapIconMap(GP, M.miniIcon, map, x, y, true, false)
 end
