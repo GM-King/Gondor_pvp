@@ -19,7 +19,7 @@ The player ZIP and source checkout include the card catalog and finished game me
 
 ## Cards
 
-Lifetime honorable-kill milestones unlock 69 cards for each character. The first unlocks at 5 kills and the last at 1,000. Unlocks are derived from the character's game-reported lifetime total. Existing lifetime kills count when you join the guild with the addon enabled. Unseen cards show only a question mark in the binder; click an unlocked card to inspect it. Multiple newly earned cards appear in a queue.
+Lifetime honorable-kill milestones unlock 79 cards for each character. The first unlocks at 5 kills. Death By Snu Snu unlocks at 1,000, and ten more cards unlock every 100 kills through Bowl of Fruit at 2,000. Unlocks are derived from the character's game-reported lifetime total. Existing lifetime kills count when you join the guild with the addon enabled. Unseen cards show only a question mark in the binder; click an unlocked card to inspect it. Multiple newly earned cards appear in a queue.
 
 ## Alerts and Kill Share
 
@@ -80,15 +80,15 @@ The source project's `Development/FOREVER_TEST_GUIDE.md` provides a detailed gui
 
 ## 0.9.11 beta — shared Kill on Sight
 
-Open **Kill on Sight** in the binder or use `/gpvp kos`. Gondor members can right-click an identifiable Alliance target portrait and choose **Gondor KoS**. Reasons allow 100 characters and cannot be edited after addition. Click a name to see its reason, contributor, race, class and last-seen level. Missing attributes display as Unknown until observed. Guild deletion requires confirmation and is restricted to Garry Oak. Entries expire after ten days without a newer guild sighting; editing a reason does not extend that time.
+Open **Kill on Sight** in the binder or use `/gpvp kos`. Gondor members can right-click an identifiable Alliance target portrait and choose **Gondor KoS**. Reasons allow 100 characters and cannot be edited after addition. Click a name to see its reason, contributor, race, class and last-seen level. Missing attributes display as Unknown until observed. Guild deletion requires confirmation and is restricted to Garry Oak. Entries expire after 30 days without a newer guild sighting; editing a reason does not extend that time.
 
-The shared list holds 200 active players. Nearby nameplates, targets, focus and mouseover provide open-world sightings when the client exposes identities. Sightings update across the guild through paced addon messages. Each member hears the supplied warning locally, while coordinated channel announcements have a ten-minute cooldown per target. The KoS window has a local sound toggle.
+The shared list holds 500 active players. Nearby nameplates, targets, focus and mouseover provide open-world sightings when the client exposes identities. Sightings update across the guild through paced addon messages. Each member hears the supplied warning locally, while coordinated channel announcements have a ten-minute cooldown per target. The KoS window has a local sound toggle.
 
 When an active Guild KoS target dies in the open world, each guildmate whose addon records the death earns five PvP points. KoS rewards survive reload and can be recovered from updated guildmates. WoW Forever must expose enough information to identify the victim and confirm the death. Run `/gpvp kosstatus` to see which events the addon can listen for and what happened on the last local death signal. Existing fare rewards remain separate.
 
 This beta includes the shared Kill on Sight list. Offline checks pass; live-client compatibility still requires guild testing. No live verification is claimed.
 
-Manual KoS removals announce the target and deleting member in `gcfrpvp`. The deleting player gets an Undo window for 60 seconds and can reopen it with **Undo deletes** in the KoS screen. The deadline survives reload. Undo restores the original reason, contributor, attributes and sighting time, and announces the restoration. A full list must have a slot freed before the deadline; an entry already replaced or deleted again cannot be undone. Automatic ten-day expiry stays quiet.
+Manual KoS removals announce the target and deleting member in `gcfrpvp`. The deleting player gets an Undo window for 60 seconds and can reopen it with **Undo deletes** in the KoS screen. The deadline survives reload. Undo restores the original reason, contributor, attributes and sighting time, and announces the restoration. A full list must have a slot freed before the deadline; an entry already replaced or deleted again cannot be undone. Automatic 30-day expiry stays quiet.
 
 ## KoS statistics and help audiences
 
@@ -130,7 +130,7 @@ Personal-only targets trigger your local sound, crosshair and nearby portrait bo
 
 ## 0.9.17 beta — Nearby KoS deaths
 
-Guild KoS holds up to 200 active enemies. The Guild KoS and matching Personal KoS histories share verified nearby death credit. Personal-only deaths stay private and award no points. Kill Leaderboard and Latest Kill are aligned with the other Guild KoS controls.
+Guild KoS holds up to 500 active enemies. The Guild KoS and matching Personal KoS histories share verified nearby death credit. Personal-only deaths stay private and award no points. Kill Leaderboard and Latest Kill are aligned with the other Guild KoS controls.
 
 ## 0.9.18 beta — KoS death witnesses
 

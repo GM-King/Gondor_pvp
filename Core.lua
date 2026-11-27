@@ -1,7 +1,7 @@
 local _, GP = ...
 GP.name = "Gondor PvP"
 GP.guildName = "Gondor Calls For Raid"
-GP.defaults = { alerts = true, offers = true, channel = "gcfrpvp", gcfrpvpNumber = 0, expiry = 60, reducedMotion = false }
+GP.defaults = { alerts = true, offers = true, channel = "gcfrpvp", gcfrpvpNumber = 0, expiry = 60 }
 
 function GP.ValidChannelNumber(value)
     return type(value)=="number" and value>=0 and value<=(MAX_WOW_CHAT_CHANNELS
@@ -121,7 +121,7 @@ function GP.Initialize()
     for key, value in pairs(GP.defaults) do
         if db.settings[key] == nil then db.settings[key] = value end
     end
-    for _, key in ipairs({"alerts","offers","reducedMotion"}) do
+    for _, key in ipairs({"alerts","offers"}) do
         if type(db.settings[key]) ~= "boolean" then db.settings[key] = GP.defaults[key] end
     end
     local channel=db.settings.channel
@@ -149,6 +149,12 @@ function GP.Initialize()
     db.requestSequence=math.floor(sequence)
     if type(db.presented) ~= "table" then db.presented = {} end
     if type(db.pendingCards) ~= "table" then db.pendingCards = {} end
+    if not db.bowlOfFruitAt2000 then
+        -- These tables store card slots. Move progress with the two illustrations.
+        db.presented[74], db.presented[79] = db.presented[79], db.presented[74]
+        db.pendingCards[74], db.pendingCards[79] = db.pendingCards[79], db.pendingCards[74]
+        db.bowlOfFruitAt2000 = true
+    end
     if type(db.receipts) ~= "table" then db.receipts = {} end
     if type(db.pairs) ~= "table" then db.pairs = {} end
     if type(db.fareResults) ~= "table" then db.fareResults = {} end

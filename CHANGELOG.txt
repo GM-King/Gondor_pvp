@@ -1,6 +1,5 @@
-Gondor PvP v0.9.22
+Gondor PvP v0.9.23
 
-- Set the gcfrpvp channel number per character in Settings. Leave it blank for Automatic. Kill Share and KoS announcements follow the channel when its number changes.
-- Kill Share now completes when the living helper and requester meet within 10 yards. With both addons updated, neither player needs to target the other or enable friendly nameplates.
-- The helper sees Fare fulfilled and the points earned. A repeat meeting within the ten-minute pair cooldown awards 0 points.
-- Right-click the minimap skull to hide it for the current fare. Completing the fare clears both map markers.
+- Guild KoS holds 500 active enemies. Entries expire 30 days after their latest guild sighting.
+- Ten new cards unlock every 100 lifetime honorable kills from 1,100 to 2,000. Whitemane unlocks at 1,500 and Bowl of Fruit at 2,000. Existing lifetime kills count.
+- The new cards share the purple border from Death By Snu Snu. The binder and card viewer no longer play the sheen animation.

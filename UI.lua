@@ -2,7 +2,8 @@ local _, GP = ...
 local UI = { page = 1, buttons = {}, offerQueue = {} }
 GP.UI = UI
 local media = "Interface\\AddOns\\Gondor_PvP\\Media\\Cards\\"
-local pages = 9
+local cardsPerPage = 8
+local pages = math.ceil(GP.Cards.count / cardsPerPage)
 local function now() return (GetServerTime and GetServerTime()) or (time and time()) or 0 end
 
 -- Each window owns a separate range, including all of its descendants.
@@ -85,23 +86,6 @@ local function setCardTexture(texture, index)
     texture:SetTexCoord((x+4)/1024,(x+508)/1024,(y+64)/2048,(y+960)/2048)
 end
 
-local function attachSheen(owner, picture, width, height)
-    local shine=owner:CreateTexture(nil,"OVERLAY")
-    shine:SetTexture("Interface\\Buttons\\WHITE8X8"); shine:SetAlpha(0.10); shine:SetSize(7,height-8); shine:Hide()
-    owner.shine=shine; owner.shinePicture=picture; owner.shineWidth=width
-    owner:SetScript("OnUpdate",function(self,elapsed)
-        if not self.shining or GP.db.settings.reducedMotion then self.shining=false; shine:Hide(); return end
-        self.shineTime=(self.shineTime or 0)+elapsed
-        local progress=self.shineTime/1.1
-        if progress>=1 then self.shining=false; shine:Hide(); return end
-        shine:ClearAllPoints(); shine:SetPoint("TOPLEFT",picture,"TOPLEFT",4+(width-15)*progress,-4)
-        shine:Show()
-    end)
-end
-local function startSheen(owner)
-    if not GP.db.settings.reducedMotion then owner.shineTime=0; owner.shining=true end
-end
-
 function UI.InCombat()
     return UI.combat or (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player"))
 end
@@ -182,10 +166,9 @@ function UI.ShowCard(index, award)
         v:SetBackdropColor(0.08,0.035,0.03,1); v:SetBackdropBorderColor(0.65,0.42,0.18,1)
         v.heading = label(v, 18, 10, 12, 300, 30)
         v.picture = art(v, 270, 480); v.picture:SetPoint("TOP", 0, -55)
-        attachSheen(v,v.picture,270,480)
         v.caption = label(v, 14, 10, 547, 300, 34)
         button(v, "Close", 110, 105, 15, function() v:Hide() end)
-        v:HookScript("OnUpdate",function(self,elapsed)
+        v:SetScript("OnUpdate",function(self,elapsed)
             if self.award and not UI.dragging then
                 if UI.InCombat() then UI.OnEvent("PLAYER_REGEN_DISABLED"); return end
                 self.awardElapsed=(self.awardElapsed or 0)+elapsed
@@ -209,7 +192,6 @@ function UI.ShowCard(index, award)
     setCardTexture(UI.viewer.picture,index)
     UI.viewer.caption:SetText(card.name .. "  |  " .. GP.Cards.thresholds[index] .. " honorable kills")
     window(UI.viewer); UI.viewer:Show()
-    startSheen(UI.viewer)
 
 end
 
@@ -237,18 +219,15 @@ function UI.Build()
     horde:SetTexture("Interface\\AddOns\\Gondor_PvP\\Media\\Horde")
     UI.status = label(f, 12, 20, 52, 590, 28)
     button(f, "Guild KoS", 120, 635, 605, function() UI.ShowKoS() end)
-    for i = 1, 8 do
+    for i = 1, cardsPerPage do
         local card = CreateFrame("Button", nil, f, "BackdropTemplate")
         card:SetSize(164, 267); card:SetPoint("TOPLEFT", 36 + ((i-1)%4)*181, -(85 + math.floor((i-1)/4)*282))
         card:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8", edgeFile="Interface\\Buttons\\WHITE8X8", edgeSize=1})
         card:SetBackdropColor(0.12,0.07,0.055,1); card:SetBackdropBorderColor(0.4,0.27,0.13,1)
         card.picture = art(card, 126, 224); card.picture:SetPoint("TOP", 0, -8)
-        attachSheen(card,card.picture,126,224)
         card.question = label(card, 48, 10, 68, 144, 75)
         card.caption = label(card, 11, 5, 238, 154, 25)
         card:SetScript("OnClick", function(self) if self.index then UI.ShowCard(self.index, false) end end)
-        card:SetScript("OnEnter",function(self) if self.index then startSheen(self) end end)
-        card:SetScript("OnLeave",function(self) self.shining=false; self.shine:Hide() end)
         UI.buttons[i] = card
     end
     button(f, "Previous", 110, 35, 15, function() UI.page=math.max(1,UI.page-1); UI.Refresh() end)
@@ -313,7 +292,7 @@ function UI.Refresh()
     UI.status:SetText("Lifetime honorable kills: " .. (kills and tostring(kills) or "Unavailable") .. "   |   Page " .. UI.page .. " / " .. pages)
     UI.points:SetText("Points: " .. GP.Network.Points())
     for i, card in ipairs(UI.buttons) do
-        local index=(UI.page-1)*8+i
+        local index=(UI.page-1)*cardsPerPage+i
         card:SetShown(index<=GP.Cards.count)
         if index<=GP.Cards.count then
             local unlocked=GP.Cards.IsUnlocked(index)
@@ -435,28 +414,27 @@ function UI.ToggleSettings()
     local s=CreateFrame("Frame", "GondorPvPSettings", UIParent, "BackdropTemplate")
     if UISpecialFrames then table.insert(UISpecialFrames,"GondorPvPSettings") end
     s:SetScript("OnShow",UI.RefreshPlacement); s:SetScript("OnHide",UI.RefreshPlacement)
-    UI.settings=s; s:SetSize(420,448); s:SetPoint("CENTER"); s:SetFrameStrata("DIALOG")
+    UI.settings=s; s:SetSize(420,411); s:SetPoint("CENTER"); s:SetFrameStrata("DIALOG")
     s:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=2})
     s:SetBackdropColor(0.08,0.035,0.03,1); s:SetBackdropBorderColor(0.65,0.42,0.18,1)
     label(s,20,10,14,400,30):SetText("GONDOR PvP SETTINGS")
     checkbox(s,"PvP death alerts",55,"alerts")
     checkbox(s,"Incoming Kill Share offers",92,"offers")
-    checkbox(s,"Reduce card motion",129,"reducedMotion")
-    local channelLabel=label(s,12,25,174,370,22); channelLabel:SetJustifyH("LEFT"); channelLabel:SetText("Announcement channel (name, GUILD, PARTY, or RAID)")
+    local channelLabel=label(s,12,25,137,370,22); channelLabel:SetJustifyH("LEFT"); channelLabel:SetText("Announcement channel (name, GUILD, PARTY, or RAID)")
     local channel=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
-    channel:SetSize(350,25); channel:SetPoint("TOPLEFT",35,-200); channel:SetAutoFocus(false); channel:SetMaxLetters(30); channel:SetText(GP.db.settings.channel or "gcfrpvp")
-    local numberLabel=label(s,12,25,235,370,22); numberLabel:SetJustifyH("LEFT"); numberLabel:SetText("gcfrpvp channel number (blank for Automatic)")
+    channel:SetSize(350,25); channel:SetPoint("TOPLEFT",35,-163); channel:SetAutoFocus(false); channel:SetMaxLetters(30); channel:SetText(GP.db.settings.channel or "gcfrpvp")
+    local numberLabel=label(s,12,25,198,370,22); numberLabel:SetJustifyH("LEFT"); numberLabel:SetText("gcfrpvp channel number (blank for Automatic)")
     local channelNumber=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
-    channelNumber:SetSize(70,25); channelNumber:SetPoint("TOPLEFT",35,-260)
+    channelNumber:SetSize(70,25); channelNumber:SetPoint("TOPLEFT",35,-223)
     channelNumber:SetAutoFocus(false); channelNumber:SetMaxLetters(2); channelNumber:SetNumeric(true)
     local preferred=GP.db.settings.gcfrpvpNumber
     channelNumber:SetText(preferred and preferred>0 and tostring(preferred) or "")
-    local channelStatus=label(s,12,120,260,265,25); channelStatus:SetJustifyH("LEFT")
+    local channelStatus=label(s,12,120,223,265,25); channelStatus:SetJustifyH("LEFT")
     function UI.RefreshChannelNumber() channelStatus:SetText(GP.Network.ChannelNumberStatus()) end
     UI.RefreshChannelNumber()
-    local expiryLabel=label(s,12,25,302,370,22); expiryLabel:SetJustifyH("LEFT"); expiryLabel:SetText("Offer expiry in seconds (5–60)")
+    local expiryLabel=label(s,12,25,265,370,22); expiryLabel:SetJustifyH("LEFT"); expiryLabel:SetText("Offer expiry in seconds (5–60)")
     local expiry=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
-    expiry:SetSize(100,25); expiry:SetPoint("TOPLEFT",35,-328); expiry:SetAutoFocus(false); expiry:SetMaxLetters(2); expiry:SetNumeric(true); expiry:SetText(tostring(GP.db.settings.expiry or GP.defaults.expiry))
+    expiry:SetSize(100,25); expiry:SetPoint("TOPLEFT",35,-291); expiry:SetAutoFocus(false); expiry:SetMaxLetters(2); expiry:SetNumeric(true); expiry:SetText(tostring(GP.db.settings.expiry or GP.defaults.expiry))
     button(s,"Save",110,55,24,function()
         local name=channel:GetText():gsub("^%s+",""):gsub("%s+$",""):gsub("^/","")
         if name=="" or name:find("[^%w ]") then GP.Print("Enter a valid channel name."); return end

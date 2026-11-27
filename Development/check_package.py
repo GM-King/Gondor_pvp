@@ -12,7 +12,7 @@ PACKAGE = "Gondor_PvP"
 MEDIA = {
     "Chopper.tga", "Horde.tga", "KoSAlert.ogg", "KoSCrosshair.tga",
     "KoSOrc.tga", "KoSTrophyTrio.tga", "Murloc.tga", "Peon.tga",
-    *(f"Cards/atlas_{index:02}.tga" for index in range(1, 19)),
+    *(f"Cards/atlas_{index:02}.tga" for index in range(1, 21)),
 }
 
 

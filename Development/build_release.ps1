@@ -22,8 +22,8 @@ foreach ($name in @('README.md','Libs\Ace-LICENSE.txt','Libs\THIRD_PARTY.md')) {
     $files.Add((Join-Path $root $name))
 }
 Get-ChildItem -LiteralPath (Join-Path $root 'Media') -Recurse -File | ForEach-Object { $files.Add($_.FullName) }
-if ((Get-ChildItem -LiteralPath (Join-Path $root 'Media\Cards') -Filter 'atlas_*.tga' -File).Count -ne 18 -or
-    (Get-ChildItem -LiteralPath (Join-Path $root 'Media\Cards') -Filter 'card_*.tga' -File).Count -ne 0) { throw 'Build the 18 card atlases before packaging.' }
+if ((Get-ChildItem -LiteralPath (Join-Path $root 'Media\Cards') -Filter 'atlas_*.tga' -File).Count -ne 20 -or
+    (Get-ChildItem -LiteralPath (Join-Path $root 'Media\Cards') -Filter 'card_*.tga' -File).Count -ne 0) { throw 'Build the 20 card atlases before packaging.' }
 $output = [System.IO.File]::Open($OutputPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite)
 $archive = [System.IO.Compression.ZipArchive]::new($output, [System.IO.Compression.ZipArchiveMode]::Create)
 try {

@@ -1,5 +1,5 @@
 local _,GP=...
-local K={TTL=864000, CAPACITY=200, units={}, sounds={}, pending={}, claims={}, clock=0}
+local K={TTL=30*24*60*60, CAPACITY=500, units={}, sounds={}, pending={}, claims={}, clock=0}
 GP.KoS=K
 K.pendingDetails={}
 function K.Safe(fn,...)
