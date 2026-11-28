@@ -169,6 +169,29 @@ function N.ChannelNumberStatus()
     return actual and "gcfrpvp is on /"..actual.."." or "gcfrpvp is waiting to join."
 end
 
+-- Treat our temporary channels as gaps so real channels can take their slots.
+local function nextChannelMove(preferred, placeholders)
+    local gap
+    for slot=1,preferred-1 do
+        local id,name=safe2(GetChannelName,slot)
+        if clean(id) and clean(name) and (id==0 or placeholders[name]) then
+            gap=slot
+            break
+        end
+    end
+    if not gap then return end
+
+    local slot=preferred+1
+    while GP.ValidChannelNumber(slot) do
+        local id,name=safe2(GetChannelName,slot)
+        if clean(id) and id==slot and clean(name) and type(name)=="string"
+            and name~="" and not placeholders[name] then
+            return gap,slot,name
+        end
+        slot=slot+1
+    end
+end
+
 local function applyChannelNumber()
     local preferred=GP.db.settings.gcfrpvpNumber or 0
     local placeholders=temporaryChannels()
@@ -181,10 +204,15 @@ local function applyChannelNumber()
     local clock=N.channelClock
     local pending=N.channelOperation
     if pending then
-        local joined=pending.name and channelNumber(pending.name)
-        local confirmed=(pending.kind=="join" and joined)
-            or (pending.kind=="leave" and not joined)
-            or (pending.kind=="swap" and current==pending.preferred)
+        local confirmed
+        if pending.kind=="swap" then
+            local id,name=safe2(GetChannelName,pending.destination)
+            confirmed=clean(id) and clean(name) and id==pending.destination
+                and type(name)=="string" and name:lower()==pending.name:lower()
+        else
+            local joined=channelNumber(pending.name)
+            confirmed=(pending.kind=="join" and joined) or (pending.kind=="leave" and not joined)
+        end
         if not confirmed and clock<pending.deadline then return 0.25 end
         N.channelOperation=nil
         if not confirmed then
@@ -202,7 +230,15 @@ local function applyChannelNumber()
         N.channelFailures=nil
     end
 
-    if preferred==0 or current==preferred or N.channelCleanup then
+    local destination,source,name
+    if preferred>0 and current and not N.channelCleanup then
+        if current==preferred then
+            destination,source,name=nextChannelMove(preferred,placeholders)
+        else
+            destination,source,name=preferred,current,"gcfrpvp"
+        end
+    end
+    if preferred==0 or N.channelCleanup or (current==preferred and not destination) then
         for name in pairs(placeholders) do
             if type(name)=="string" and name:match("^GondorPvPSlot%d+X%d+$") then
                 if channelNumber(name) then
@@ -225,12 +261,12 @@ local function applyChannelNumber()
         return 3
     end
 
-    local occupied=safe2(GetChannelName,preferred)
+    local occupied=safe2(GetChannelName,destination)
     if not clean(occupied) then return 3 end
-    if occupied==preferred then
+    if occupied==destination then
         local swap=C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex or SwapChatChannelByLocalID
-        N.channelOperation={kind="swap",preferred=preferred,deadline=clock+3}
-        safe2(swap,current,preferred)
+        N.channelOperation={kind="swap",name=name,destination=destination,deadline=clock+3}
+        safe2(swap,source,destination)
     elseif occupied==0 and type(JoinTemporaryChannel)=="function" and type(LeaveChannelByName)=="function" then
         local name
         repeat
