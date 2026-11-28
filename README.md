@@ -14,7 +14,7 @@ The player ZIP and source checkout include the card catalog and finished game me
 
 1. Install the `Gondor_PvP` folder in the Forever `Interface/AddOns` directory and enable it at character selection.
 2. Type `/gpvp` to open the card binder. Right-click the female orc minimap button for Menu, Personal KoS and Guild KoS. Left-click it for Muster Rohirrim (Zone) or Light Beacons (World). Settings remain available in the binder.
-3. Open Settings to manage **PvP death alerts** and **incoming Kill Share offers**. The default announcement channel is `gcfrpvp`. Set its chat number or leave the field blank for Automatic. WoW can swap it with another joined channel, and Settings shows the actual number. For Kill Share announcements you can also choose a different custom channel, `GUILD`, `PARTY`, or `RAID`.
+3. Open Settings to manage **PvP death alerts** and **incoming Kill Share offers**. The default announcement channel is `gcfrpvp`. Set its chat number or leave the field blank for Automatic. The addon restores the saved number after WoW renumbers channels. It briefly joins temporary channels when it needs to fill empty slots, then leaves them. Settings shows the actual number and the saved target during restoration. For Kill Share announcements you can also choose a different custom channel, `GUILD`, `PARTY`, or `RAID`.
 4. Configure incoming offer expiry from 5 to 60 seconds; the default is 60.
 
 ## Cards

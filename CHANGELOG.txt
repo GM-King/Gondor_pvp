@@ -1,5 +1,3 @@
-Gondor PvP v0.9.23
+Gondor PvP v0.9.24
 
-- Guild KoS holds 500 active enemies. Entries expire 30 days after their latest guild sighting.
-- Ten new cards unlock every 100 lifetime honorable kills from 1,100 to 2,000. Whitemane unlocks at 1,500 and Bowl of Fruit at 2,000. Existing lifetime kills count.
-- The new cards share the purple border from Death By Snu Snu. The binder and card viewer no longer play the sheen animation.
+- Restores your saved gcfrpvp number when WoW renumbers chat channels, including when the preferred slot is empty.

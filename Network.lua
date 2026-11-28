@@ -154,31 +154,96 @@ local function channelNumber(name)
     local id=safe2(GetChannelName,name)
     if clean(id) and type(id)=="number" and id>0 then return id end
 end
+local function temporaryChannels()
+    if type(GP.db.channelPlaceholders)~="table" then GP.db.channelPlaceholders={} end
+    return GP.db.channelPlaceholders
+end
+
 function N.ChannelNumberStatus()
     local actual=channelNumber("gcfrpvp")
     local preferred=GP.db.settings.gcfrpvpNumber
-    if not actual then return "gcfrpvp is waiting to join." end
     if preferred and preferred>0 and preferred~=actual then
-        return "gcfrpvp is on /"..actual..". /"..preferred.." is unavailable."
+        local current=actual and "gcfrpvp is on /"..actual or "gcfrpvp is waiting to join"
+        return current..". Restoring /"..preferred.."."
     end
-    return "gcfrpvp is on /"..actual.."."
+    return actual and "gcfrpvp is on /"..actual.."." or "gcfrpvp is waiting to join."
 end
+
 local function applyChannelNumber()
-    local preferred=GP.db.settings.gcfrpvpNumber
-    local lockdown=safe2(InCombatLockdown)
-    if not preferred or preferred==0 or not clean(lockdown) or lockdown then return end
+    local preferred=GP.db.settings.gcfrpvpNumber or 0
+    local placeholders=temporaryChannels()
     local current=channelNumber("gcfrpvp")
-    if not current or current==preferred then N.channelSwapAttempt=nil; return end
-    local occupied, name=safe2(GetChannelName,preferred)
-    if not clean(occupied) or occupied~=preferred or not clean(name) then
-        N.channelSwapAttempt=nil
-        return
+    if preferred==0 and not next(placeholders) then return end
+
+    local lockdown=safe2(InCombatLockdown)
+    if not clean(lockdown) or lockdown then return 2 end
+
+    local clock=N.channelClock
+    local pending=N.channelOperation
+    if pending then
+        local joined=pending.name and channelNumber(pending.name)
+        local confirmed=(pending.kind=="join" and joined)
+            or (pending.kind=="leave" and not joined)
+            or (pending.kind=="swap" and current==pending.preferred)
+        if not confirmed and clock<pending.deadline then return 0.25 end
+        N.channelOperation=nil
+        if not confirmed then
+            if pending.kind=="join" then
+                safe2(LeaveChannelByName,pending.name)
+                placeholders[pending.name]=nil
+            end
+            N.channelFailures=(N.channelFailures or 0)+1
+            if pending.kind=="swap" and N.channelFailures>=3 and next(placeholders) then
+                N.channelCleanup=true
+            else
+                return math.min(30, 2^math.min(N.channelFailures,5))
+            end
+        end
+        N.channelFailures=nil
     end
-    local attempt=current..":"..preferred..":"..tostring(name)
-    if N.channelSwapAttempt==attempt then return end
-    N.channelSwapAttempt=attempt
-    local swap=C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex or SwapChatChannelByLocalID
-    safe2(swap,current,preferred)
+
+    if preferred==0 or current==preferred or N.channelCleanup then
+        for name in pairs(placeholders) do
+            if type(name)=="string" and name:match("^GondorPvPSlot%d+X%d+$") then
+                if channelNumber(name) then
+                    N.channelOperation={kind="leave",name=name,deadline=clock+3}
+                    safe2(LeaveChannelByName,name)
+                    return 0.25
+                end
+            end
+            placeholders[name]=nil
+        end
+        if N.channelCleanup then
+            N.channelCleanup=nil
+            return preferred>0 and 30 or nil
+        end
+        return preferred>0 and 5 or nil
+    end
+
+    if not current then
+        N.JoinChannel("gcfrpvp")
+        return 3
+    end
+
+    local occupied=safe2(GetChannelName,preferred)
+    if not clean(occupied) then return 3 end
+    if occupied==preferred then
+        local swap=C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex or SwapChatChannelByLocalID
+        N.channelOperation={kind="swap",preferred=preferred,deadline=clock+3}
+        safe2(swap,current,preferred)
+    elseif occupied==0 and type(JoinTemporaryChannel)=="function" and type(LeaveChannelByName)=="function" then
+        local name
+        repeat
+            N.channelPlaceholderSequence=(N.channelPlaceholderSequence or 0)+1
+            name="GondorPvPSlot"..math.random(100000000,999999999).."X"..N.channelPlaceholderSequence
+        until not placeholders[name] and not channelNumber(name)
+        placeholders[name]=true
+        N.channelOperation={kind="join",name=name,deadline=clock+8}
+        safe2(JoinTemporaryChannel,name)
+    else
+        return 5
+    end
+    return 0.25
 end
 function N.JoinChannel(name)
     name=name or GP.db.settings.channel
@@ -189,7 +254,7 @@ function N.JoinChannel(name)
     end
 end
 function N.ConfigureChannelNumber()
-    N.channelSwapAttempt=nil
+    N.channelFailures=nil
     N.JoinChannel()
     if (GP.db.settings.gcfrpvpNumber or 0)>0 and GP.db.settings.channel:lower()~="gcfrpvp" then
         N.JoinChannel("gcfrpvp")
@@ -1193,7 +1258,9 @@ function N.OnEvent(event,...)
             else onMessage(msg,sender,distribution) end
         end
     elseif event=="CHANNEL_UI_UPDATE" or event=="CHAT_MSG_CHANNEL_NOTICE" then
-        N.channelUpdateDelay=0.25
+        if not N.channelFailures then
+            N.channelUpdateDelay=math.min(N.channelUpdateDelay or 0.25,0.25)
+        end
         if N.pendingAnnouncement then attemptAnnouncement(N.pendingAnnouncement) end
     elseif event=="PLAYER_ENTERING_WORLD" then N.ConfigureChannelNumber()
     elseif event=="PLAYER_REGEN_ENABLED" then N.channelUpdateDelay=0.25
@@ -1241,11 +1308,11 @@ function N.OnEvent(event,...)
     elseif event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" then N.wasDead=false end
 end
 function N.Update(elapsed)
+    N.channelClock=(N.channelClock or 0)+elapsed
     if N.channelUpdateDelay then
         N.channelUpdateDelay=N.channelUpdateDelay-elapsed
         if N.channelUpdateDelay<=0 then
-            N.channelUpdateDelay=nil
-            applyChannelNumber()
+            N.channelUpdateDelay=applyChannelNumber()
             if GP.UI.RefreshChannelNumber then GP.UI.RefreshChannelNumber() end
         end
     end
