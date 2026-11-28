@@ -159,6 +159,67 @@ local function temporaryChannels()
     return GP.db.channelPlaceholders
 end
 
+local function channelLayout(placeholders)
+    local slots, layout, count, limit = {}, {}, 0, 0
+    while GP.ValidChannelNumber(limit+1) do
+        local slot=limit+1
+        limit=slot
+        local id,name=safe2(GetChannelName,slot)
+        if not clean(id) or type(id)~="number" then return end
+        if id>0 then
+            count=count+1
+            if not clean(name) or type(name)~="string" then return end
+            slots[slot]=name
+            if not placeholders[name] then layout[#layout+1]=slot.."="..name:lower() end
+        end
+    end
+    -- The channel list can include memberships that have yet to get a visible slot.
+    if type(GetChannelList)=="function" then
+        local list={pcall(GetChannelList)}
+        if list[1] then count=math.max(count,math.floor((#list-1)/3)) end
+    end
+    local key=table.concat(layout,"\n").."\n"..(GP.db.settings.gcfrpvpNumber or 0)
+    return slots,count,limit,key
+end
+
+local function channelJoinPending()
+    local pending=N.channelJoin
+    if pending and (channelNumber(pending.name) or (N.channelClock or 0)>=pending.deadline) then
+        N.channelJoin=nil
+    end
+    return N.channelJoin
+end
+
+local function requestChannelJoin(join,name,count,limit)
+    if channelJoinPending() or count>=limit then return end
+    local request={name=name,deadline=(N.channelClock or 0)+8}
+    N.channelJoin=request
+    local ok,result=pcall(join,name)
+    if not ok or not clean(result) or result==false then
+        N.channelJoin=nil
+        return "failed"
+    end
+    return "pending",request
+end
+
+local function joinConfiguredChannels(count,limit,key)
+    for keyName,request in pairs(N.requestedChannels or {}) do
+        if channelNumber(request.name) then
+            N.requestedChannels[keyName]=nil
+        elseif request.deadline and (N.channelClock or 0)>=request.deadline then
+            request.deadline=nil
+        end
+        if N.requestedChannels[keyName] and not request.deadline and request.key~=key then
+            local status,pending=requestChannelJoin(JoinPermanentChannel,request.name,count,limit)
+            if status then
+                request.key=key
+                request.deadline=pending and pending.deadline
+                return true
+            end
+        end
+    end
+end
+
 function N.ChannelNumberStatus()
     local actual=channelNumber("gcfrpvp")
     local preferred=GP.db.settings.gcfrpvpNumber
@@ -170,25 +231,22 @@ function N.ChannelNumberStatus()
 end
 
 -- Treat our temporary channels as gaps so real channels can take their slots.
-local function nextChannelMove(preferred, placeholders)
+local function nextChannelMove(preferred, slots, placeholders, limit)
     local gap
     for slot=1,preferred-1 do
-        local id,name=safe2(GetChannelName,slot)
-        if clean(id) and clean(name) and (id==0 or placeholders[name]) then
+        local name=slots[slot]
+        if not name or placeholders[name] then
             gap=slot
             break
         end
     end
     if not gap then return end
 
-    local slot=preferred+1
-    while GP.ValidChannelNumber(slot) do
-        local id,name=safe2(GetChannelName,slot)
-        if clean(id) and id==slot and clean(name) and type(name)=="string"
-            and name~="" and not placeholders[name] then
+    for slot=preferred+1,limit do
+        local name=slots[slot]
+        if name and name~="" and not placeholders[name] then
             return gap,slot,name
         end
-        slot=slot+1
     end
 end
 
@@ -196,11 +254,11 @@ local function applyChannelNumber()
     local preferred=GP.db.settings.gcfrpvpNumber or 0
     local placeholders=temporaryChannels()
     local current=channelNumber("gcfrpvp")
-    if preferred==0 and not next(placeholders) then return end
-
     local lockdown=safe2(InCombatLockdown)
     if not clean(lockdown) or lockdown then return 2 end
 
+    local slots,count,limit,key=channelLayout(placeholders)
+    if not slots then return 5 end
     local clock=N.channelClock
     local pending=N.channelOperation
     if pending then
@@ -211,35 +269,42 @@ local function applyChannelNumber()
                 and type(name)=="string" and name:lower()==pending.name:lower()
         else
             local joined=channelNumber(pending.name)
-            confirmed=(pending.kind=="join" and joined) or (pending.kind=="leave" and not joined)
+            confirmed=(pending.kind=="join" and joined==pending.slot) or (pending.kind=="leave" and not joined)
+            if pending.kind=="join" and joined and not confirmed then pending.deadline=clock end
         end
         if not confirmed and clock<pending.deadline then return 0.25 end
         N.channelOperation=nil
         if not confirmed then
-            if pending.kind=="join" then
-                safe2(LeaveChannelByName,pending.name)
-                placeholders[pending.name]=nil
-            end
             N.channelFailures=(N.channelFailures or 0)+1
-            if pending.kind=="swap" and N.channelFailures>=3 and next(placeholders) then
-                N.channelCleanup=true
+            if pending.kind=="join" then
+                N.retiredPlaceholders=N.retiredPlaceholders or {}
+                N.retiredPlaceholders[pending.name]=true
+                N.blockedChannelLayout=pending.layout
+            elseif pending.kind=="swap" and N.channelFailures>=3 then
+                N.blockedChannelLayout=key
             else
                 return math.min(30, 2^math.min(N.channelFailures,5))
             end
+        elseif pending.kind=="leave" then
+            placeholders[pending.name]=nil
+            if N.retiredPlaceholders then N.retiredPlaceholders[pending.name]=nil end
         end
         N.channelFailures=nil
     end
 
+    if N.blockedChannelLayout~=key then N.blockedChannelLayout=nil end
     local destination,source,name
-    if preferred>0 and current and not N.channelCleanup then
+    if preferred>0 and current and not N.blockedChannelLayout then
         if current==preferred then
-            destination,source,name=nextChannelMove(preferred,placeholders)
+            destination,source,name=nextChannelMove(preferred,slots,placeholders,limit)
         else
             destination,source,name=preferred,current,"gcfrpvp"
         end
     end
-    if preferred==0 or N.channelCleanup or (current==preferred and not destination) then
-        for name in pairs(placeholders) do
+    local cleanup=preferred==0 or N.blockedChannelLayout or not current or (current==preferred and not destination)
+    for name in pairs(placeholders) do
+        local retired=N.retiredPlaceholders and N.retiredPlaceholders[name]
+        if cleanup or retired then
             if type(name)=="string" and name:match("^GondorPvPSlot%d+X%d+$") then
                 if channelNumber(name) then
                     N.channelOperation={kind="leave",name=name,deadline=clock+3}
@@ -247,18 +312,14 @@ local function applyChannelNumber()
                     return 0.25
                 end
             end
-            placeholders[name]=nil
+            if not retired then placeholders[name]=nil end
         end
-        if N.channelCleanup then
-            N.channelCleanup=nil
-            return preferred>0 and 30 or nil
-        end
-        return preferred>0 and 5 or nil
     end
 
-    if not current then
-        N.JoinChannel("gcfrpvp")
-        return 3
+    if preferred>0 and not current then N.JoinChannel("gcfrpvp") end
+    if joinConfiguredChannels(count,limit,key) then return 0.25 end
+    if not destination then
+        return (preferred>0 or next(placeholders) or next(N.requestedChannels or {})) and 5 or nil
     end
 
     local occupied=safe2(GetChannelName,destination)
@@ -268,14 +329,24 @@ local function applyChannelNumber()
         N.channelOperation={kind="swap",name=name,destination=destination,deadline=clock+3}
         safe2(swap,source,destination)
     elseif occupied==0 and type(JoinTemporaryChannel)=="function" and type(LeaveChannelByName)=="function" then
+        if count>=limit or channelJoinPending() then return 5 end
+        local firstFree=1
+        while slots[firstFree] do firstFree=firstFree+1 end
         local name
         repeat
             N.channelPlaceholderSequence=(N.channelPlaceholderSequence or 0)+1
             name="GondorPvPSlot"..math.random(100000000,999999999).."X"..N.channelPlaceholderSequence
         until not placeholders[name] and not channelNumber(name)
-        placeholders[name]=true
-        N.channelOperation={kind="join",name=name,deadline=clock+8}
-        safe2(JoinTemporaryChannel,name)
+        local status,pending=requestChannelJoin(JoinTemporaryChannel,name,count,limit)
+        if status=="failed" then
+            N.blockedChannelLayout=key
+        elseif pending then
+            placeholders[name]=true
+            pending.kind="join"
+            pending.slot=firstFree
+            pending.layout=key
+            N.channelOperation=pending
+        end
     else
         return 5
     end
@@ -286,13 +357,24 @@ function N.JoinChannel(name)
     local upper=name:upper()
     if upper~="GUILD" and upper~="PARTY" and upper~="RAID" and not channelNumber(name)
         and type(JoinPermanentChannel)=="function" then
-        pcall(JoinPermanentChannel,name)
+        N.requestedChannels=N.requestedChannels or {}
+        local key=name:lower()
+        if not N.requestedChannels[key] then
+            N.requestedChannels[key]={name=name}
+            N.channelUpdateDelay=math.min(N.channelUpdateDelay or 0.25,0.25)
+        end
     end
 end
 function N.ConfigureChannelNumber()
     N.channelFailures=nil
+    local configured=GP.db.settings.channel:lower()
+    local previous=N.configuredChannel
+    if previous and previous~=configured and previous~="gcfrpvp" and N.requestedChannels then
+        N.requestedChannels[previous]=nil
+    end
+    N.configuredChannel=configured
     N.JoinChannel()
-    if (GP.db.settings.gcfrpvpNumber or 0)>0 and GP.db.settings.channel:lower()~="gcfrpvp" then
+    if (GP.db.settings.gcfrpvpNumber or 0)>0 and configured~="gcfrpvp" then
         N.JoinChannel("gcfrpvp")
     end
     N.channelUpdateDelay=0.25

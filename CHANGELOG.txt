@@ -1,3 +1,4 @@
-Gondor PvP v0.9.25
+Gondor PvP v0.9.26
 
-- Fills gaps before your saved gcfrpvp number with joined channels from later slots, in the order they appear.
+- Stops repeating the 20-channel warning when restoring your saved gcfrpvp number or joining it for Guild KoS.
+- Still fills gaps before gcfrpvp in order when the client has room to move channels.

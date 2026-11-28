@@ -129,7 +129,7 @@ local function digest()
 end
 function S.Init()
     K.Safe(C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix,prefix)
-    S.nextQuery=S.clock+3; K.Safe(JoinPermanentChannel,'gcfrpvp')
+    S.nextQuery=S.clock+3; GP.Network.JoinChannel('gcfrpvp')
     for _,r in pairs(K.store.backups[K.Own()] or {}) do K.Receipt(r) end
     for _,r in pairs(GP.db.kosReceipts) do K.Receipt(r) end
 end
@@ -289,7 +289,7 @@ function S.Update(elapsed)
             local fn=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
             local target=C_ChatInfo and fn==C_ChatInfo.SendChatMessage and tostring(channel) or channel
             if type(fn)=='function' then local ok,result=pcall(fn,e.text,'CHANNEL',nil,target); if ok and result~=false then table.remove(S.chat,1) end end
-        else K.Safe(JoinPermanentChannel,'gcfrpvp') end
+        else GP.Network.JoinChannel('gcfrpvp') end
     end
 end
 local f=CreateFrame('Frame'); f:RegisterEvent('CHAT_MSG_ADDON'); f:RegisterEvent('GUILD_ROSTER_UPDATE')
