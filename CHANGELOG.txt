@@ -1,4 +1,5 @@
-Gondor PvP v0.9.26
+Gondor PvP v0.9.27
 
-- Stops repeating the 20-channel warning when restoring your saved gcfrpvp number or joining it for Guild KoS.
-- Still fills gaps before gcfrpvp in order when the client has room to move channels.
+- Announce the top five Guild KoS players with one click, with one line per player. Retry any lines WoW did not confirm.
+- Close empty chat slots while preserving the player’s channel order. The addon no longer creates temporary filler channels.
+- Apply the preferred gcfrpvp number when the addon joins the channel or when you change the setting.

@@ -423,7 +423,7 @@ function UI.ToggleSettings()
     local channelLabel=label(s,12,25,137,370,22); channelLabel:SetJustifyH("LEFT"); channelLabel:SetText("Announcement channel (name, GUILD, PARTY, or RAID)")
     local channel=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
     channel:SetSize(350,25); channel:SetPoint("TOPLEFT",35,-163); channel:SetAutoFocus(false); channel:SetMaxLetters(30); channel:SetText(GP.db.settings.channel or "gcfrpvp")
-    local numberLabel=label(s,12,25,198,370,22); numberLabel:SetJustifyH("LEFT"); numberLabel:SetText("gcfrpvp channel number (blank for Automatic)")
+    local numberLabel=label(s,12,25,198,370,22); numberLabel:SetJustifyH("LEFT"); numberLabel:SetText("Preferred gcfrpvp number (blank for Automatic)")
     local channelNumber=CreateFrame("EditBox",nil,s,"InputBoxTemplate")
     channelNumber:SetSize(70,25); channelNumber:SetPoint("TOPLEFT",35,-223)
     channelNumber:SetAutoFocus(false); channelNumber:SetMaxLetters(2); channelNumber:SetNumeric(true)
@@ -444,9 +444,10 @@ function UI.ToggleSettings()
         local preferred=value=="" and 0 or tonumber(value)
         if not GP.ValidChannelNumber(preferred) then GP.Print("Enter a valid channel number or leave it blank for Automatic."); return end
         GP.db.settings.channel=name; GP.db.settings.expiry=math.floor(seconds)
+        local preferenceChanged=GP.db.settings.gcfrpvpNumber~=preferred
         GP.db.settings.gcfrpvpNumber=preferred
         if preferred==0 then channelNumber:SetText("") end
-        GP.Network.ConfigureChannelNumber()
+        GP.Network.ConfigureChannelNumber(preferenceChanged)
         channel:ClearFocus(); channelNumber:ClearFocus(); expiry:ClearFocus(); s:Hide()
     end)
     button(s,"Close",110,250,24,function() s:Hide() end)
@@ -950,15 +951,21 @@ local leaderboardColumns={
 }
 local function reportLeaderboard()
     if not GP.IsEligibleGuild() or not GP.KoSSync then return end
-    local lines={'[Gondor KoS] Kill Leaderboard — Top 5'}
+    if GP.KoSSync.leaderboardReport then
+        GP.KoSSync.AnnounceLeaderboard()
+        return
+    end
+    local lines={}
     local entries=GP.KoS.Leaderboard()
     for rank=1,math.min(5,#entries) do
         local entry=entries[rank]
-        lines[#lines+1]=string.format('%d. %s — %d %s',rank,UI.KoSPlayerName(entry.name),
+        local heading=rank==1 and '[Gondor KoS] Kill Leaderboard (Top 5) - ' or ''
+        local name=UI.KoSPlayerName(entry.name):gsub('[%c|]',' ')
+        lines[rank]=string.format('%s%d. %s — %d %s',heading,rank,name,
             entry.count,entry.count==1 and 'kill' or 'kills')
     end
-    if #lines==1 then lines[2]='No Guild KoS kills recorded.' end
-    GP.KoSSync.GuildReport('leaderboard',lines)
+    if #lines==0 then lines[1]='[Gondor KoS] No Guild KoS kills recorded.' end
+    GP.KoSSync.AnnounceLeaderboard(lines)
 end
 
 local function refreshLeaderboardPlayer()
@@ -1071,7 +1078,9 @@ function UI.RefreshKoSLeaderboard()
         arrow:SetShown(key==f.sort)
         if key==f.sort then arrow:SetTexCoord(0,1,f.ascending and 1 or 0,f.ascending and 0 or 1) end
     end
-    f.announce:SetEnabled(eligible)
+    local caption,ready=GP.KoSSync.LeaderboardButton()
+    f.announce:SetText(caption)
+    f.announce:SetEnabled(eligible and ready)
     panel.empty:SetShown(#entries==0)
     kosFit(f)
 end

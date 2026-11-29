@@ -14,7 +14,7 @@ The player ZIP and source checkout include the card catalog and finished game me
 
 1. Install the `Gondor_PvP` folder in the Forever `Interface/AddOns` directory and enable it at character selection.
 2. Type `/gpvp` to open the card binder. Right-click the female orc minimap button for Menu, Personal KoS and Guild KoS. Left-click it for Muster Rohirrim (Zone) or Light Beacons (World). Settings remain available in the binder.
-3. Open Settings to manage **PvP death alerts** and **incoming Kill Share offers**. The default announcement channel is `gcfrpvp`. Set its chat number or leave the field blank for Automatic. The addon restores the saved number after WoW renumbers channels. It briefly joins temporary channels when it needs to fill empty slots, then leaves them. It fills gaps before gcfrpvp with channels from later slots, in their existing order. Settings shows the actual number and the saved target during restoration. For Kill Share announcements you can also choose a different custom channel, `GUILD`, `PARTY`, or `RAID`.
+3. Open Settings to manage **PvP death alerts** and **incoming Kill Share offers**. The default announcement channel is `gcfrpvp`. The preferred number applies when Gondor joins gcfrpvp or you change that setting. Leave it blank for Automatic. Gondor closes empty slots while keeping the player’s channel order. WoW supplies channel names such as `LookingForGroup 6`. For Kill Share announcements you can also choose a different custom channel, `GUILD`, `PARTY`, or `RAID`.
 4. Configure incoming offer expiry from 5 to 60 seconds; the default is 60.
 
 ## Cards
@@ -92,7 +92,7 @@ Manual KoS removals announce the target and deleting member in `gcfrpvp`. The de
 
 ## KoS statistics and help audiences
 
-The Guild KoS page has **Kill Leaderboard** and **Latest Kill** buttons. The leaderboard opens above Guild KoS and ranks everyone with recorded Guild KoS kills, including credit from expired or removed targets. Click any column heading to sort, or select a player to view their rank, kill totals, unique victims and kill history. **Announce to Guild** posts the five highest-ranked players to guild chat. Latest Kill posts everyone credited at the newest kill time today to guild chat, along with the target, time elapsed and who added the target. Today starts at realm midnight.
+The Guild KoS page has **Kill Leaderboard** and **Latest Kill** buttons. The leaderboard opens above Guild KoS and ranks everyone with recorded Guild KoS kills, including credit from expired or removed targets. Click any column heading to sort, or select a player to view their rank, kill totals, unique victims and kill history. **Announce to Guild** posts up to five ranked players to guild chat with one line per player. If part of the report fails, **Retry guild report** resends the unconfirmed lines. Latest Kill posts everyone credited at the newest kill time today to guild chat, along with the target, time elapsed and who added the target. Today starts at realm midnight.
 
 Each target death counts once. The Guild KoS kill log and leaderboard credit each guildmate whose updated addon witnesses the death. Distance is no longer required. Pets, NPCs, other players and environmental damage can all cause a qualifying death. Guildmates who receive the synced result can view the kill log. Guildmates should update to 0.9.18 beta for witness-based credit.
 

@@ -83,6 +83,79 @@ function S.Chat(text,management)
     if (GP.Network.InInstance() and not management) or not GP.IsEligibleGuild() then return end
     S.chat=S.chat or {}; if #S.chat<100 then local text=text:gsub('[%c]',' '):gsub('|',''); if #text>240 then text=text:sub(1,240):gsub('[\194-\244][\128-\191]*$','') end; S.chat[#S.chat+1]={text=text,at=S.clock,management=management} end
 end
+local function leaderboardFeedback()
+    if GP.UI.RefreshKoSLeaderboard then GP.UI.RefreshKoSLeaderboard() end
+end
+
+function S.LeaderboardButton()
+    local report=S.leaderboardReport
+    if not report then return 'Announce to Guild',true end
+    if report.deadline then return 'Sending guild report',false end
+    return 'Retry guild report',true
+end
+
+function S.AnnounceLeaderboard(lines)
+    if not GP.IsEligibleGuild() then return end
+    local report=S.leaderboardReport
+    if report and (report.deadline or S.sendingLeaderboard) then return end
+
+    local lockdown=C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if K.Safe(lockdown)==true then
+        GP.Print('Guild chat is restricted right now. Try again when chat unlocks.')
+        return
+    end
+    local canSpeak=C_GuildInfo and C_GuildInfo.CanSpeakInGuildChat
+    if K.Safe(canSpeak)==false then
+        GP.Print('Your guild rank cannot speak in guild chat.')
+        return
+    end
+    if not report then
+        report={lines=lines,confirmed={},pending={},received=0}
+        S.leaderboardReport=report
+    end
+    local send=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    -- Keep every submission in the button's hardware event. Chat echoes
+    -- acknowledge delivery and never trigger another send.
+    S.sendingLeaderboard=true
+    for i,line in ipairs(report.lines) do
+        if not report.confirmed[i] then
+            report.pending[i]=true
+            S.leaderboardBlocked=nil
+            local ok,result=pcall(send,line,'GUILD')
+            if S.leaderboardBlocked or not ok or (issecretvalue and issecretvalue(result))
+                or (result~=nil and result~=true and result~=0) then
+                report.pending[i]=nil
+                GP.Print('Guild chat refused part of the report. Use Retry guild report to send the remaining lines.')
+                break
+            end
+        end
+    end
+    S.sendingLeaderboard=nil
+    if next(report.pending) then report.deadline=S.clock+5 end
+    leaderboardFeedback()
+end
+
+local function confirmLeaderboard(text,sender,guid)
+    local report=S.leaderboardReport
+    if not report or not GP.IsEligibleGuild() or (issecretvalue and issecretvalue(text)) then return end
+    if type(guid)=='string' and not (issecretvalue and issecretvalue(guid)) and guid~='' then
+        if guid~=K.Safe(UnitGUID,'player') then return end
+    elseif not GP.Network.IsOwnRequest(sender) then
+        return
+    end
+    for i in pairs(report.pending) do
+        if text==report.lines[i] then
+            report.pending[i]=nil
+            report.confirmed[i]=true
+            report.received=report.received+1
+            if not next(report.pending) then report.deadline=nil end
+            if report.received==#report.lines then S.leaderboardReport=nil end
+            if not S.sendingLeaderboard then leaderboardFeedback() end
+            return
+        end
+    end
+end
+
 function S.GuildReport(kind,lines)
     if not GP.IsEligibleGuild() then return end
     S.reports=S.reports or {}
@@ -243,7 +316,14 @@ function S.Update(elapsed)
     if not K.rows or not GP.IsEligibleGuild() then
         K.pending={}; K.units={}
         S.queue={}; S.queued={}; S.parts={}; S.chat={}; S.reports={}; S.transfers={}
+        S.leaderboardReport=nil
         return
+    end
+    local leaderboard=S.leaderboardReport
+    if leaderboard and leaderboard.deadline and S.clock>=leaderboard.deadline then
+        leaderboard.deadline=nil
+        GP.Print('Guild chat did not confirm the full report. Use Retry guild report to send the remaining lines.')
+        leaderboardFeedback()
     end
     if S.clock>=(S.nextQuery or math.huge) then S.nextQuery=S.clock+120; S.requested=nil; enqueue('Q|'..digest(),nil,3) end
     if S.clock>=(S.nextDeleteQuery or 0) then
@@ -292,5 +372,20 @@ function S.Update(elapsed)
         else GP.Network.JoinChannel('gcfrpvp') end
     end
 end
-local f=CreateFrame('Frame'); f:RegisterEvent('CHAT_MSG_ADDON'); f:RegisterEvent('GUILD_ROSTER_UPDATE')
-f:SetScript('OnEvent',function(_,event,p,m,d,s) if event=='GUILD_ROSTER_UPDATE' then S.roster=nil elseif not (issecretvalue and issecretvalue(p)) and p==prefix then S.Message(m,d,s) end end)
+local f=CreateFrame('Frame')
+for _,event in ipairs({'CHAT_MSG_ADDON','GUILD_ROSTER_UPDATE','CHAT_MSG_GUILD','ADDON_ACTION_BLOCKED','ADDON_ACTION_FORBIDDEN'}) do
+    pcall(f.RegisterEvent,f,event)
+end
+f:SetScript('OnEvent',function(_,event,p,m,d,s,...)
+    if event=='GUILD_ROSTER_UPDATE' then
+        S.roster=nil
+    elseif event=='CHAT_MSG_GUILD' then
+        confirmLeaderboard(p,m,select(8,...))
+    elseif event=='ADDON_ACTION_BLOCKED' or event=='ADDON_ACTION_FORBIDDEN' then
+        if S.sendingLeaderboard and not (issecretvalue and issecretvalue(p)) and p=='Gondor_PvP' then
+            S.leaderboardBlocked=true
+        end
+    elseif event=='CHAT_MSG_ADDON' and not (issecretvalue and issecretvalue(p)) and p==prefix then
+        S.Message(m,d,s)
+    end
+end)
